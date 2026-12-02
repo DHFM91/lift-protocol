@@ -411,6 +411,7 @@ async function lbSubmit() {
   if (LB.offline) { LB.msg = 'HQ UNREACHABLE  ·  SCORE NOT SAVED'; LB.phase = 'final'; LB.wait = 0.5; return; }
   try {
     const r = await fetch(LB_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) });
+    if (r.status === 429) { LB.msg = 'TOO SOON AFTER YOUR LAST SCORE  ·  NOT SAVED'; LB.phase = 'final'; LB.wait = 0.5; return; }
     if (!r.ok) throw new Error('http ' + r.status);
     const merged = lbClean(await lbReadJson(r));
     LB.list = merged;
