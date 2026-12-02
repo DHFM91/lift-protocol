@@ -378,7 +378,7 @@ const LB = { list: [], offline: false, phase: null, ini: [0, 0, 0], slot: 0, hig
 try { const li = localStorage.getItem('liftprotocol.initials'); if (li && /^[A-Z]{3}$/.test(li)) LB.ini = li.split('').map(c => LETTERS.indexOf(c)); } catch (e) {}
 function lbClean(arr) {
   return (Array.isArray(arr) ? arr : []).filter(e => e && isFinite(+e.s))
-    .map(e => ({ n: String(e.n || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3).padEnd(3, '-'), s: Math.max(0, Math.floor(+e.s)), b: clamp(Math.floor(+e.b || 1), 1, 999) }))
+    .map(e => ({ n: String(e.n || '').toUpperCase().replace(/[^A-Z*]/g, '').slice(0, 3).padEnd(3, '-'), s: Math.max(0, Math.floor(+e.s)), b: clamp(Math.floor(+e.b || 1), 1, 999) }))
     .sort((a, b) => b.s - a.s || b.b - a.b).slice(0, LB_SIZE);
 }
 async function lbFetch() {
