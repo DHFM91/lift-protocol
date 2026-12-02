@@ -370,7 +370,7 @@ function saveHi() { try { localStorage.setItem('liftprotocol.hi', String(G.hi));
 // ───────────────────────────── global leaderboard ─────────────────────────────
 // Shared top 10 stored in a JSON bin on the owner's account (the old anonymous bin hit its lifetime request cap).
 // Entries: {n: initials, s: score, b: building reached}.
-const LB_URL = 'https://json.extendsclass.com/bin/b0c978e245be';
+const LB_URL = 'https://dhf-leaderboards.dhfm91.workers.dev/v1/lift-protocol'; // shared leaderboard service (Cloudflare Worker): GET = top 10, POST = submit one score
 const lbReadJson = async r => { const t = await r.text(), i = t.search(/<!doctype|<html/i); return JSON.parse(i < 0 ? t : t.slice(0, i)); }; // the score host sometimes tacks a web page onto its reply; read only the JSON part
 const LB_SIZE = 10;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -409,10 +409,10 @@ async function lbSubmit() {
   try { localStorage.setItem('liftprotocol.initials', entry.n); } catch (e) {}
   await lbFetch();                       // merge against the freshest list just before writing
   if (LB.offline) { LB.msg = 'HQ UNREACHABLE  ·  SCORE NOT SAVED'; LB.phase = 'final'; LB.wait = 0.5; return; }
-  const merged = lbClean(LB.list.concat([entry]));
   try {
-    const r = await fetch(LB_URL, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(merged) });
+    const r = await fetch(LB_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) });
     if (!r.ok) throw new Error('http ' + r.status);
+    const merged = lbClean(await lbReadJson(r));
     LB.list = merged;
     LB.highlight = merged.findIndex(e => e.n === entry.n && e.s === entry.s && e.b === entry.b);
     try { localStorage.setItem('liftprotocol.board', JSON.stringify(merged)); } catch (e) {}
