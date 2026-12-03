@@ -374,7 +374,10 @@ const LB_URL = 'https://dhf-leaderboards.dhfm91.workers.dev/v1/lift-protocol'; /
 const lbReadJson = async r => { const t = await r.text(), i = t.search(/<!doctype|<html/i); return JSON.parse(i < 0 ? t : t.slice(0, i)); }; // the score host sometimes tacks a web page onto its reply; read only the JSON part
 const LB_SIZE = 10;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const LB = { list: [], offline: false, phase: null, ini: [0, 0, 0], slot: 0, highlight: -1, wait: 0, msg: '' };
+// Blocked initials: refused at entry so the player can pick something else. Same list in every game and on the server.
+const BLOCKED_INITIALS = new Set(("ASS AZZ BCH CNT COK CLT CUM DCK DIC DIK DIX FAG FAP FCK FGT FKN FKU FUC FUK FUQ FUX GAY HOE JAP JIZ JZZ " +
+  "KKK KNT KYK KYS NGA NGR NIG NIP NZI PNS POS SEX SHT SUK SUX TIT TTS VAG WOP WTF XXX").split(" "));
+const LB = { list: [], offline: false, phase: null, ini: [0, 0, 0], slot: 0, highlight: -1, wait: 0, msg: '', flagged: false };
 try { const li = localStorage.getItem('liftprotocol.initials'); if (li && /^[A-Z]{3}$/.test(li)) LB.ini = li.split('').map(c => LETTERS.indexOf(c)); } catch (e) {}
 function lbClean(arr) {
   return (Array.isArray(arr) ? arr : []).filter(e => e && isFinite(+e.s))
@@ -400,17 +403,20 @@ async function startGameOver() {
   LB.phase = 'checking'; LB.highlight = -1; LB.msg = ''; LB.wait = 0.6;
   await lbFetch();
   if (G.state !== 'gameover') return;
-  if (!LB.offline && lbQualifies(G.score)) { LB.phase = 'enter'; LB.slot = 0; LB.wait = 0.4; sfx('life'); }
+  if (!LB.offline && lbQualifies(G.score)) { LB.phase = 'enter'; LB.slot = 0; LB.flagged = false; LB.wait = 0.4; sfx('life'); }
   else LB.phase = 'final';
 }
 async function lbSubmit() {
+  const entry = { n: LB.ini.map(i => LETTERS[i]).join('').toUpperCase(), s: G.score, b: G.level };
+  if (BLOCKED_INITIALS.has(entry.n)) { LB.flagged = true; LB.slot = 2; return; } // stay on entry, letters kept
+  LB.flagged = false;
   LB.phase = 'submitting';
-  const entry = { n: LB.ini.map(i => LETTERS[i]).join(''), s: G.score, b: G.level };
   try { localStorage.setItem('liftprotocol.initials', entry.n); } catch (e) {}
   await lbFetch();                       // merge against the freshest list just before writing
   if (LB.offline) { LB.msg = 'HQ UNREACHABLE  ·  SCORE NOT SAVED'; LB.phase = 'final'; LB.wait = 0.5; return; }
   try {
     const r = await fetch(LB_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) });
+    if (r.status === 422) { try { localStorage.removeItem('liftprotocol.initials'); } catch (e) {} LB.flagged = true; LB.slot = 2; LB.phase = 'enter'; LB.wait = 0.4; return; } // refused as inappropriate: back to initials entry
     if (r.status === 429) { LB.msg = 'TOO SOON AFTER YOUR LAST SCORE  ·  NOT SAVED'; LB.phase = 'final'; LB.wait = 0.5; return; }
     if (!r.ok) throw new Error('http ' + r.status);
     const merged = lbClean(await lbReadJson(r));
@@ -423,8 +429,8 @@ async function lbSubmit() {
 function updateGameOver(dt) {
   LB.wait -= dt;
   if (LB.phase === 'enter' && LB.wait <= 0) {
-    if (pressed.up) { LB.ini[LB.slot] = (LB.ini[LB.slot] + 1) % 26; sfx('ding'); }
-    if (pressed.down) { LB.ini[LB.slot] = (LB.ini[LB.slot] + 25) % 26; sfx('ding'); }
+    if (pressed.up) { LB.ini[LB.slot] = (LB.ini[LB.slot] + 1) % 26; LB.flagged = false; sfx('ding'); }
+    if (pressed.down) { LB.ini[LB.slot] = (LB.ini[LB.slot] + 25) % 26; LB.flagged = false; sfx('ding'); }
     if (pressed.left && LB.slot > 0) LB.slot--;
     if (pressed.right && LB.slot < 2) LB.slot++;
     if (pressed.fire || pressed.start || pressed.jump) { sfx('shot'); if (LB.slot < 2) LB.slot++; else lbSubmit(); }
@@ -2226,6 +2232,7 @@ function drawGameOver() {
       if (sel) { rect(bx, by + 58, 48, 4, '#f2b134'); if (blink) { text('▲', bx + 24, by - 4, 11, '#f2b134', 'center'); text('▼', bx + 24, by + 78, 11, '#f2b134', 'center'); } }
       text(LETTERS[LB.ini[i]], bx + 24, by + 46, 34, sel ? '#f2b134' : '#ebe5d2', 'center', 700);
     }
+    if (LB.flagged) text('FLAGGED AS POTENTIALLY INAPPROPRIATE', cx, y0 + 262, 10, '#ff9a3c', 'center');
     text('▲▼ LETTER    ◀▶ MOVE    FIRE / ENTER CONFIRM', cx, y0 + 290, 10, '#8d8ca6', 'center');
   }
   // board
